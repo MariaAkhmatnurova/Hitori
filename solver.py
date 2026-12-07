@@ -79,20 +79,6 @@ class Solver:
                     forced += 1
         return total > 0 and forced <= 1
 
-    def is_valid(self, s):
-        for r in range(self.h):
-            for c in range(self.w):
-                st = s[r][c]
-                if st == UNK:
-                    return False
-                if st == BLACK:
-                    if not self.conf[r][c]:
-                        return False
-                    if any(s[rr][cc] == BLACK for rr, cc in self.neighb[r][c]):
-                        return False
-                elif any(s[rr][cc] == WHITE for rr, cc in self.conf[r][c]):
-                    return False
-        return self.connectivity_ok(s)
 
     def search(self, s, limit, out):
         if not self.propagate(s) or not self.connectivity_ok(s):
@@ -100,8 +86,7 @@ class Solver:
         cell = next(((r, c) for r in range(self.h) for c in range(self.w)
                      if s[r][c] == UNK), None)
         if cell is None:
-            if self.is_valid(s):
-                out.append([row[:] for row in s])
+            out.append([row[:] for row in s])
             return
         r, c = cell
         for value in (BLACK, WHITE):
