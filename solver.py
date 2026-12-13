@@ -51,9 +51,6 @@ class Solver:
                             if s[rr][cc] == UNK:
                                 s[rr][cc] = WHITE
                                 changed = True
-                    elif not self.conf[r][c]:
-                        s[r][c] = WHITE
-                        changed = True
         return True
 
     def connectivity_ok(self, s):

@@ -1,7 +1,15 @@
 import argparse
 import sys
+import os
 from board import parse, render
 from solver import Solver
+
+
+def same_file(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
 
 
 def read_interactive():
@@ -59,6 +67,13 @@ def main(argv=None):
     if args.max_solutions < 1:
         parser.error("-n должно быть >= 1")
     sys.setrecursionlimit(max(sys.getrecursionlimit(), 10000))
+
+    if args.output:
+        for src in args.files:
+            if same_file(src, args.output):
+                print(f"Ошибка: выходной файл {args.output} совпадает "
+                      f"с входным {src}", file=sys.stderr)
+                return 1
 
     out = sys.stdout
     if args.output:
