@@ -28,10 +28,14 @@ def read_interactive():
 
 
 def process(text, args, out):
-    grid = parse(text)
-    solver = Solver(grid, args.diagonal)
+    if args.resume:
+        solver = Solver.from_checkpoint(args.checkpoint)
+        grid = solver.grid
+    else:
+        grid = parse(text)
+        solver = Solver(grid, args.diagonal)
     limit = None if args.all else args.max_solutions
-    solutions = solver.solve(limit)
+    solutions = solver.solve(limit, checkpoint=args.checkpoint, resume=args.resume)
     if not solutions:
         print("Решений нет", file=out)
         return 2
@@ -40,7 +44,6 @@ def process(text, args, out):
     for i, sol in enumerate(solutions, 1):
         print(f"Решение {i}:\n{render(grid, sol)}\n", file=out)
     return 0
-
 
 def build_parser():
     p = argparse.ArgumentParser(
@@ -56,6 +59,10 @@ def build_parser():
     p.add_argument("--diagonal", action="store_true",
                    help="доп. правило: диагональные соседи (белые) различны")
     p.add_argument("-o", "--output", help="записать результат в файл")
+    p.add_argument("--resume", action="store_true",
+                   help="продолжить поиск из сохранения")
+    p.add_argument("--checkpoint", default="checkpoint.json",
+                   help="файл сохранения (по умолчанию checkpoint.json)")
     p.add_argument("--debug", action="store_true",
                    help="отладочный режим: показывать Traceback при сбоях")
     return p
@@ -64,6 +71,8 @@ def build_parser():
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.resume and args.files:
+        parser.error("--resume не требует входных файлов")
     if args.max_solutions < 1:
         parser.error("-n должно быть >= 1")
     sys.setrecursionlimit(max(sys.getrecursionlimit(), 10000))
@@ -83,11 +92,13 @@ def main(argv=None):
             print(f"Ошибка: {e}", file=sys.stderr)
             return 1
     failed = nosol = False
-    sources = args.files or [None]
+    sources = [None] if args.resume else (args.files or [None])
     try:
         for src in sources:
             try:
-                if src is None:
+                if args.resume:
+                    text = ""
+                elif src is None:
                     text = read_interactive()
                 else:
                     with open(src, encoding="utf-8") as f:

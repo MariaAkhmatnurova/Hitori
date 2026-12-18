@@ -1,4 +1,6 @@
+import json
 from collections import deque
+import os
 from board import BLACK, UNK, WHITE
 
 ORTHO = ((1, 0), (-1, 0), (0, 1), (0, -1))
@@ -76,27 +78,66 @@ class Solver:
                     forced += 1
         return total > 0 and forced <= 1
 
-
-    def search(self, s, limit, out):
-        if not self.propagate(s) or not self.connectivity_ok(s):
-            return
-        cell = next(((r, c) for r in range(self.h) for c in range(self.w)
-                     if s[r][c] == UNK), None)
-        if cell is None:
-            out.append([row[:] for row in s])
-            return
-        r, c = cell
-        for value in (BLACK, WHITE):
-            if limit is not None and len(out) >= limit:
-                return
-            nxt = [row[:] for row in s]
-            nxt[r][c] = value
-            self.search(nxt, limit, out)
-
-    def solve(self, limit=1):
-        out = []
+    @classmethod
+    def from_checkpoint(cls, filename):
         try:
-            self.search([[UNK] * self.w for _ in range(self.h)], limit, out)
-        except RecursionError:
-            raise ValueError("Слишком глубокий перебор: поле слишком сложное")
-        return out
+            with open(filename, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError) as e:
+            raise ValueError(f"Не удалось загрузить сохранение: {e}")
+
+        solver = cls(data["grid"], data["diagonal"])
+        solver.stack = data["stack"]
+        solver.solutions = data["solutions"]
+        return solver
+
+    def save_checkpoint(self, filename):
+        data = {
+            "grid": self.grid,
+            "diagonal": self.diagonal,
+            "stack": self.stack,
+            "solutions": self.solutions
+        }
+
+        temp = filename + ".tmp"
+        with open(temp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(temp, filename)
+
+
+    def solve(self, limit=1, checkpoint="checkpoint.json", resume=False):
+        if resume:
+            if not hasattr(self, "stack"):
+                raise ValueError("Состояние поиска не загружено")
+        else:
+            self.stack = [[[UNK] * self.w for _ in range(self.h)]]
+            self.solutions = []
+
+        self.save_checkpoint(checkpoint)
+        while self.stack:
+            if limit is not None and len(self.solutions) >= limit:
+                break
+
+            s = [row[:] for row in self.stack[-1]]
+            new_stack = self.stack[:-1]
+            new_solutions = self.solutions[:]
+            if self.propagate(s) and self.connectivity_ok(s):
+                cell = next(((r, c) for r in range(self.h) for c in range(self.w)
+                     if s[r][c] == UNK), None)
+                if cell is None:
+                    new_solutions.append([row[:] for row in s])
+                else:
+                    r, c = cell
+                    for value in (WHITE, BLACK):
+                        nxt = [row[:] for row in s]
+                        nxt[r][c] = value
+                        new_stack.append(nxt)
+
+            self.stack, self.solutions = new_stack, new_solutions
+            self.save_checkpoint(checkpoint)
+
+        if not self.stack or (limit is not None and len(self.solutions) >= limit):
+            if os.path.exists(checkpoint):
+                os.remove(checkpoint)
+
+        return self.solutions
