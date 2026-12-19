@@ -3,6 +3,7 @@ import sys
 import os
 from board import parse, render
 from solver import Solver
+from generator import generate, grid_to_text
 
 
 def same_file(a, b):
@@ -45,6 +46,33 @@ def process(text, args, out):
         print(f"Решение {i}:\n{render(grid, sol)}\n", file=out)
     return 0
 
+
+def run_generate(args):
+    try:
+        grid, state = generate(args.generate)
+    except (ValueError, RuntimeError) as e:
+        print(f"Ошибка: {e}", file=sys.stderr)
+        return 1
+
+    out = sys.stdout
+    if args.output:
+        try:
+            out = open(args.output, "w", encoding="utf-8")
+        except OSError as e:
+            print(f"Ошибка: {e}", file=sys.stderr)
+            return 1
+    try:
+        print("Задача:", file=out)
+        print(grid_to_text(grid), file=out)
+        print(file=out)
+        print("Решение:", file=out)
+        print(render(grid, state), file=out)
+    finally:
+        if out is not sys.stdout:
+            out.close()
+    return 0
+
+
 def build_parser():
     p = argparse.ArgumentParser(
         prog="python -m hitori",
@@ -63,6 +91,8 @@ def build_parser():
                    help="продолжить поиск из сохранения")
     p.add_argument("--checkpoint", default="checkpoint.json",
                    help="файл сохранения (по умолчанию checkpoint.json)")
+    p.add_argument("-g", "--generate", type=int, metavar="N",
+                   help="сгенерировать поле N x N и вывести задачу с решением")
     p.add_argument("--debug", action="store_true",
                    help="отладочный режим: показывать Traceback при сбоях")
     return p
@@ -71,6 +101,21 @@ def build_parser():
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.generate is not None:
+        if args.files or args.resume or args.diagonal or args.all or args.max_solutions != 1:
+            parser.error("--generate нельзя сочетать с файлами, --resume, --diagonal, -n и -a")
+        try:
+            return run_generate(args)
+        except KeyboardInterrupt:
+            print("Прервано пользователем", file=sys.stderr)
+            return 130
+        except Exception as e:
+            if args.debug:
+                raise
+            print(f"Внутренняя ошибка: {e}. Запустите с --debug для подробностей", file=sys.stderr)
+            return 1
+
     if args.resume and args.files:
         parser.error("--resume не требует входных файлов")
     if args.max_solutions < 1:
