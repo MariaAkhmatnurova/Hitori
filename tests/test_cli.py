@@ -67,3 +67,38 @@ def test_reads_stdin(monkeypatch, capsys):
     monkeypatch.setattr(sys, "stdin", io.StringIO("\n1 2\n2 1\n\n"))
     code, out, _ = run(capsys)
     assert code == 0 and "Решение 1" in out
+
+
+def split_generated(text):
+    task = text.split("Задача:\n")[1].split("\n\nРешение:")[0]
+    solution = text.split("Решение:\n")[1].strip()
+    return task, solution
+
+
+def test_generate_prints_task_and_solution(capsys):
+    code, out, _ = run(capsys, "-g", "4")
+    task, solution = split_generated(out)
+    assert code == 0
+    assert len(task.splitlines()) == 4 and len(solution.splitlines()) == 4
+    assert "#" in solution and "#" not in task
+
+
+def test_generate_writes_to_output_file(tmp_path, capsys):
+    target = tmp_path / "gen.txt"
+    code, out, _ = run(capsys, "-g", "4", "-o", str(target))
+    assert code == 0 and out == ""
+    text = target.read_text(encoding="utf-8")
+    assert "Задача:" in text and "Решение:" in text
+
+
+@pytest.mark.parametrize("extra", [["field.txt"], ["--resume"], ["--diagonal"],
+                                   ["-a"], ["-n", "2"]])
+def test_generate_conflicts_with_other_options(capsys, extra):
+    code, _, err = run(capsys, "-g", "4", *extra)
+    assert code == 2 and "--generate" in err
+
+
+@pytest.mark.parametrize("size", ["1", "0", "99"])
+def test_generate_bad_size(capsys, size):
+    code, _, err = run(capsys, "-g", size)
+    assert code == 1 and "Ошибка" in err
